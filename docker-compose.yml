@@ -1,0 +1,39 @@
+# docker-compose.yaml - Ofelia - START
+services:
+  ofelia:
+    image: mcuadros/ofelia:${OFELIA_IMAGE_TAG}
+    container_name: ${COMPOSE_PROJECT_NAME}
+    restart: "unless-stopped"
+    command: daemon --docker
+    environment:
+      - TZ=${TIMEZONE}
+    volumes:
+      # Job-Reports (save-folder). ${PWD} -> compose IMMER aus diesem Verzeichnis starten,
+      # damit Daemon und Cleanup-Job exakt dasselbe Host-Verzeichnis nutzen.
+      - ${PWD}/logs:/ofelia/logs
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+      - /etc/localtime:/etc/localtime:ro
+    labels:
+      # ========================================
+      # Globale Output-Optionen (gelten fuer alle Jobs)
+      # ========================================
+      # Reports werden NUR bei fehlgeschlagenen Jobs als Datei gespeichert (Fehlersuche)
+      ofelia.save-folder: "/ofelia/logs"
+      ofelia.save-only-on-error: "true"
+
+      # ========================================
+      # Log-Cleanup als kurzlebiger eigener Container (job-run)
+      # ========================================
+      # Schedule = 6-Feld-Cron MIT Sekunden! "0 0 */6 * * *" = alle 6 Stunden (00/06/12/18 Uhr)
+      ofelia.job-run.cleanup.schedule: "0 0 */6 * * *"
+      ofelia.job-run.cleanup.image: "alpine:${ALPINE_IMAGE_TAG}"
+      # Loescht Job-Reports aelter als 360 Minuten (6h)
+      ofelia.job-run.cleanup.command: "find /logs -type f -mmin +360 -delete"
+      ofelia.job-run.cleanup.volume: '["${PWD}/logs:/logs"]'
+    logging:
+      # Rotation des Ofelia-Daemon-stdout (NICHT der Job-Reports - die liegen in ./logs)
+      driver: "json-file"
+      options:
+        max-size: "10m"
+        max-file: "3"
+# docker-compose.yaml - Ofelia - ENDE
